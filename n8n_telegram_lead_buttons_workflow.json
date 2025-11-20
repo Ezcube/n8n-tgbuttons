@@ -1,0 +1,119 @@
+{
+  "name": "Telegram Lead Buttons to Google Sheets",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "id": "1",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        300
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "functionCode": "const { callback_query: query = {} } = $json;\nconst data = query.data || '';\nconst message = query.message || {};\nconst text = message.text || '';\n\nconst extract = (label) => {\n  const match = text.match(new RegExp(label + '\\\\s*:?', 'i'));\n  if (!match) return '';\n  const start = match.index + match[0].length;\n  const rest = text.slice(start);\n  const lineEnd = rest.search(/\\n/);\n  return (lineEnd === -1 ? rest : rest.slice(0, lineEnd)).trim();\n};\n\nconst name = extract('ФИО');\nconst phoneRaw = extract('Телефон');\nconst page = extract('Ссылка на страницу');\nconst phone = (phoneRaw || '').replace(/[^\\\\d+]/g, '');\n\nconst crypto = require('crypto');\nconst phoneMd5 = phone ? crypto.createHash('md5').update(phone).digest('hex') : '';\n\nconst status = data === 'lead:spam' ? 'SPAM' : 'PAID';\n\nreturn [{\n  json: {\n    create_date_time: new Date().toISOString(),\n    lid: message.message_id || '',\n    client_uuid_id: '',\n    client_its: '',\n    emails: '',\n    phones: phone,\n    emails_md5: '',\n    phones_md5: phoneMd5,\n    order_status: status,\n    revenue: 0,\n    cost: 0,\n    source_page: page,\n    author: name,\n    callback_raw: $json,\n  },\n}];"
+      },
+      "id": "2",
+      "name": "Normalize Data",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [
+        500,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "answerCallbackQuery",
+        "additionalFields": {
+          "text": "={{`Статус зафиксирован: ${$json.order_status}`}}"
+        }
+      },
+      "id": "4",
+      "name": "Acknowledge Click",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1,
+      "position": [
+        800,
+        180
+      ],
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "sheetId": "REPLACE_SPREADSHEET_ID",
+        "range": "Sheet1!A:N",
+        "options": {
+          "valueInputMode": "RAW"
+        }
+      },
+      "id": "3",
+      "name": "Append to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 3,
+      "position": [
+        800,
+        420
+      ],
+      "credentials": {
+        "googleApi": {
+          "id": "REPLACE_GOOGLE_CREDENTIAL_ID",
+          "name": "Google Service Account"
+        }
+      },
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Normalize Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Data": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge Click",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Append to Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {},
+  "versionId": "00000000-0000-0000-0000-000000000000"
+}
